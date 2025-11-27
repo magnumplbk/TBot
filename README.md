@@ -192,6 +192,15 @@ TBot supports the editing of instance settings even while it is running. It will
 You can change settings from WebUI or editing the files directly.
 
 **Hot reloading of instances is only partially supported at the moment. You can add and remove instances while the bot is running, but the feature is still in beta so there may be bugs.**
+
+### Testowanie PostgreSQL Settings Storage
+Nowa opcja `--settings-provider=postgres` pozwala trzymać konfigurację w bazie danych. Poniżej przykładowa procedura testowa end‑to‑end:
+
+1. **Wymagania wstępne** – zainstaluj .NET 6 SDK i Postgresa (lokalnie lub w Dockerze). Kod buduje się poleceniem `dotnet build TBot.sln`.
+2. **Uruchom bazę** – przykładowo: `docker run --name tbot-pg -e POSTGRES_PASSWORD=tbot -e POSTGRES_USER=tbot -e POSTGRES_DB=tbot -p 5432:5432 -d postgres:15`.
+3. **Zainicjalizuj dane** – aplikacja sama utworzy tabelę (domyślnie `tbot_settings`), ale musisz wstawić pierwszy rekord z treścią `settings.json`. Możesz to zrobić poleceniem: `psql "postgresql://tbot:tbot@localhost:5432/tbot" -c "INSERT INTO \"tbot_settings\" (id, content) VALUES ('settings.json', '<pełny_json_settings>') ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content;"`.
+4. **Uruchom TBot z Postgres** – wskaż dostawcę i połączenie: `dotnet run --project TBot -- --settings-provider=postgres --settings-key=settings.json --settings-postgres-connection="Host=localhost;Username=tbot;Password=tbot;Database=tbot"`. Parametr `--settings-postgres-table` jest opcjonalny (domyślnie `tbot_settings`).
+5. **Sprawdź WebUI** – jeśli w `settings.json` WebUI ma `Enable=true`, interfejs wystartuje jak zwykle, korzystając z danych z bazy.
   
 ## Running on Windows
 * Download and unzip latest release.

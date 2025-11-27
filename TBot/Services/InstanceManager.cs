@@ -79,11 +79,11 @@ namespace Tbot.Services {
 				settingVersion = SettingsVersion.AllInOne;
 
 				// Check if FilePath is one of the already inited instances
-				if (instances.Any(c => c._botSettingsPath == SettingsAbsoluteFilepath) == true) {
-					var foundInstance = instances.First(c => c._botSettingsPath == SettingsAbsoluteFilepath);
+                                if (instances.Any(c => c._botSettingsPath == SettingsAbsoluteFilepath) == true) {
+                                        var foundInstance = instances.First(c => c._botSettingsPath == SettingsAbsoluteFilepath);
 
-					newInstances.Add(foundInstance);
-				} else {
+                                        newInstances.Add(foundInstance);
+                                } else {
 					// Start only an instance of TBot
 					instancesToBeInited.Add(new InitInstanceData("MAIN", SettingsAbsoluteFilepath));
 				}
@@ -103,9 +103,9 @@ namespace Tbot.Services {
 				List<InitInstanceData> uniqueInstances = new();
 
 				// Extract unique values
-				foreach (var instance in _mainSettings.Instances) {
-					string cInstanceSettingPath = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(SettingsAbsoluteFilepath), instance.Settings)).FullName;
-					string alias = instance.Alias;
+                                foreach (var instance in _mainSettings.Instances) {
+                                        string cInstanceSettingPath = ResolveInstanceSettingsPath(instance.Settings);
+                                        string alias = instance.Alias;
 
 					if(uniqueInstances.Any(c => c.SettingsPath == cInstanceSettingPath) == false) {
 						uniqueInstances.Add(new InitInstanceData(alias, cInstanceSettingPath));
@@ -115,9 +115,9 @@ namespace Tbot.Services {
 				_logger.WriteLog(LogLevel.Information, LogSender.Main, $"Read {json_instances.Count} instances. Unique instaces #{uniqueInstances.Count}");
 
 				// Check if they are already inited or must be inited
-				foreach (var instance in uniqueInstances) {
-					string cInstanceSettingPath = instance.SettingsPath;
-					string alias = instance.Alias;
+                                foreach (var instance in uniqueInstances) {
+                                        string cInstanceSettingPath = instance.SettingsPath;
+                                        string alias = instance.Alias;
 
 					// Check if already initialized. if that so, update alias and keep going
 					if (instances.Any(c => c._botSettingsPath == cInstanceSettingPath) == true) {
@@ -180,11 +180,19 @@ namespace Tbot.Services {
 			_logger.WriteLog(LogLevel.Information, LogSender.Main, $"Instances stats: Initialized {instances.Count} - Deinitialized {deinitingInstances.Count}");
 
 			// Initialize settingsWatcher 
-			if (settingsWatcher == null)
-				settingsWatcher = new SettingsFileWatcher(OnSettingsChanged, SettingsAbsoluteFilepath);
+                        if (settingsWatcher == null && SettingsService.ProviderType == SettingsProviderType.File)
+                                settingsWatcher = new SettingsFileWatcher(OnSettingsChanged, SettingsAbsoluteFilepath);
 
-			instancesSem.Release();
-		}
+                        instancesSem.Release();
+                }
+
+                private string ResolveInstanceSettingsPath(string relativeSettings) {
+                        if (SettingsService.ProviderType == SettingsProviderType.File) {
+                                return new DirectoryInfo(Path.Combine(Path.GetDirectoryName(SettingsAbsoluteFilepath), relativeSettings)).FullName;
+                        }
+
+                        return relativeSettings;
+                }
 
 		public async ValueTask DisposeAsync() {
 			List<Task> deinitTasks = new();
