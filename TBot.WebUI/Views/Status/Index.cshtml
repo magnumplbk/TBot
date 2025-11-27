@@ -1,0 +1,58 @@
+@model TBot.WebUI.Models.StatusModel
+
+<div class="container">
+    <div class="row mb-3">
+        <div class="col">
+            <h2>Status</h2>
+            <p class="text-muted">Podgląd aktywnej konfiguracji i wykrytych instancji.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.LoadError))
+    {
+        <div class="alert alert-warning" role="alert">
+            Nie udało się odczytać konfiguracji: @Model.LoadError
+        </div>
+    }
+
+    <div class="row g-3">
+        <div class="col-12 col-lg-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Konfiguracja</h5>
+                    <dl class="mb-0">
+                        <dt>Dostawca ustawień</dt>
+                        <dd>@Model.SettingsProvider</dd>
+                        <dt>Ścieżka / klucz ustawień</dt>
+                        <dd class="text-break">@Model.SettingsLocation</dd>
+                        <dt>Katalog logów</dt>
+                        <dd class="text-break">@Model.LogsPath</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-8">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="card-title mb-0">Instancje</h5>
+                        <span class="badge bg-dark">@Model.InstanceCount</span>
+                    </div>
+                    @if (Model.InstanceCount == 0)
+                    {
+                        <p class="text-muted mb-0">Brak zarejestrowanych instancji.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var instance in Model.Instances)
+                            {
+                                <li class="list-group-item">@instance</li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
