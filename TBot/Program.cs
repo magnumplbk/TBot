@@ -54,34 +54,68 @@ namespace Tbot {
 
 			ConsoleHelpers.SetTitle();
 
-			CmdLineArgsService.DoParse(args);
-			if (CmdLineArgsService.printHelp) {
-				ColoredConsoleWriter.LogToConsole(LogLevel.Information, LogSender.Tbot, $"{System.AppDomain.CurrentDomain.FriendlyName} {CmdLineArgsService.helpStr}");
-				Environment.Exit(0);
-			}
+                        CmdLineArgsService.DoParse(args);
+                        if (CmdLineArgsService.printHelp) {
+                                ColoredConsoleWriter.LogToConsole(LogLevel.Information, LogSender.Tbot, $"{System.AppDomain.CurrentDomain.FriendlyName} {CmdLineArgsService.helpStr}");
+                                Environment.Exit(0);
+                        }
 
-			string settingsPath = Path.Combine(Path.GetFullPath(AppContext.BaseDirectory), "settings.json");
-			if (CmdLineArgsService.settingsPath.IsPresent) {
-				settingsPath = Path.GetFullPath(CmdLineArgsService.settingsPath.Get());
-			}
+                        SettingsProviderType providerType = SettingsProviderType.File;
+                        string? providerFromArgs = CmdLineArgsService.settingsProvider.IsPresent
+                                ? CmdLineArgsService.settingsProvider.Get()
+                                : Environment.GetEnvironmentVariable("TBOT_SETTINGS_PROVIDER");
 
-			SettingsService.GlobalSettingsPath = settingsPath;
+                        if (!string.IsNullOrWhiteSpace(providerFromArgs)
+                                && providerFromArgs.Equals("postgres", StringComparison.OrdinalIgnoreCase)) {
+                                providerType = SettingsProviderType.Postgres;
+                        }
 
-			var logPath = Path.Combine(Directory.GetCurrentDirectory(), "log");
-			if (CmdLineArgsService.logPath.IsPresent == true) {
-				logPath = Path.GetFullPath(CmdLineArgsService.logPath.Get());
-			}
+                        string settingsPath = Path.Combine(Path.GetFullPath(AppContext.BaseDirectory), "settings.json");
+                        if (CmdLineArgsService.settingsPath.IsPresent) {
+                                settingsPath = Path.GetFullPath(CmdLineArgsService.settingsPath.Get());
+                        }
+
+                        string settingsLocation = settingsPath;
+
+                        if (providerType == SettingsProviderType.Postgres) {
+                                string? postgresConnection = CmdLineArgsService.postgresConnection.IsPresent
+                                        ? CmdLineArgsService.postgresConnection.Get()
+                                        : Environment.GetEnvironmentVariable("TBOT_SETTINGS_POSTGRES_CONNECTION");
+
+                                if (string.IsNullOrWhiteSpace(postgresConnection)) {
+                                        throw new Exception("Postgres connection string missing. Use --settings-postgres-connection or TBOT_SETTINGS_POSTGRES_CONNECTION.");
+                                }
+
+                                string tableName = CmdLineArgsService.postgresTable.IsPresent
+                                        ? CmdLineArgsService.postgresTable.Get()
+                                        : Environment.GetEnvironmentVariable("TBOT_SETTINGS_POSTGRES_TABLE") ?? "tbot_settings";
+
+                                settingsLocation = CmdLineArgsService.settingsKey.IsPresent
+                                        ? CmdLineArgsService.settingsKey.Get()
+                                        : Environment.GetEnvironmentVariable("TBOT_SETTINGS_KEY") ?? Path.GetFileName(settingsPath);
+
+                                SettingsService.UsePostgresStorage(postgresConnection, tableName);
+                        } else {
+                                SettingsService.UseFileStorage();
+                        }
+
+                        SettingsService.GlobalSettingsPath = settingsLocation;
+
+                        var logPath = Path.Combine(Directory.GetCurrentDirectory(), "log");
+                        if (CmdLineArgsService.logPath.IsPresent == true) {
+                                logPath = Path.GetFullPath(CmdLineArgsService.logPath.Get());
+                        }
 
 			SettingsService.LogsPath = logPath;
 
-			var serviceProvider = await WebApp.Build();
+                        var serviceProvider = await WebApp.Build();
 
-			_logger = serviceProvider.GetRequiredService<ILoggerService<Program>>();
-			_instanceManager = serviceProvider.GetRequiredService<IInstanceManager>();
-			var ogameService = serviceProvider.GetRequiredService<IOgameService>();
+                        _logger = serviceProvider.GetRequiredService<ILoggerService<Program>>();
+                        _instanceManager = serviceProvider.GetRequiredService<IInstanceManager>();
+                        var ogameService = serviceProvider.GetRequiredService<IOgameService>();
 
-			_logger.ConfigureLogging(logPath);
-			_instanceManager.SettingsAbsoluteFilepath = settingsPath;
+                        _logger.ConfigureLogging(logPath);
+                        _instanceManager.SettingsAbsoluteFilepath = settingsLocation;
 			
 
 			// Context validation
@@ -89,10 +123,11 @@ namespace Tbot {
 			//	b - Settings file does exist ?
 			if (!ogameService.ValidatePrerequisites()) {
 				Environment.Exit(-1);
-			} else if (File.Exists(_instanceManager.SettingsAbsoluteFilepath) == false) {
-				_logger.WriteLog(LogLevel.Error, LogSender.Main, $"\"{_instanceManager.SettingsAbsoluteFilepath}\" not found. Cannot proceed...");
-				Environment.Exit(-1);
-			}
+                        } else if (SettingsService.ProviderType == SettingsProviderType.File
+                                && File.Exists(_instanceManager.SettingsAbsoluteFilepath) == false) {
+                                _logger.WriteLog(LogLevel.Error, LogSender.Main, $"\"{_instanceManager.SettingsAbsoluteFilepath}\" not found. Cannot proceed...");
+                                Environment.Exit(-1);
+                        }
 
 			// Manage settings
 			_instanceManager.OnSettingsChanged();
@@ -110,7 +145,7 @@ namespace Tbot {
 			};
 
 			// Manage WebUI
-			var settings = await SettingsService.GetSettings(settingsPath);
+                        var settings = await SettingsService.GetSettings(settingsLocation);
 			if (SettingsService.IsSettingSet(settings, "WebUI")
 				&& SettingsService.IsSettingSet(settings.WebUI, "Enable")
 				&& (bool) settings.WebUI.Enable) {

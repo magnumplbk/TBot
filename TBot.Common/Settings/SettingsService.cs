@@ -5,42 +5,51 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Dynamic;
-using System.IO;
 using System.Linq;
 using System.Text;
 using Tbot.Common.Extensions;
 
 namespace Tbot.Common.Settings {
-	public static class SettingsService {
-		public static string GlobalSettingsPath { get; set; }
-		public static string LogsPath { get; set; }
+        public static class SettingsService {
+                public static string GlobalSettingsPath { get; set; }
+                public static string LogsPath { get; set; }
 
-		private static SettingsSemaphoreManager _settingsSemaphoreManager = new SettingsSemaphoreManager();
+                public static SettingsProviderType ProviderType { get; private set; } = SettingsProviderType.File;
+                public static ISettingsStorage Storage { get; private set; } = new FileSettingsStorage();
 
-		public static async Task WriteSettings(string settingsPath, string content) {
-			var semaphore = _settingsSemaphoreManager.GetSemaphore(settingsPath);
-			using (await semaphore.WriteLockAsync()) {
-				await File.WriteAllTextAsync(settingsPath, content, Encoding.Default);
-			}
-		}
+                private static SettingsSemaphoreManager _settingsSemaphoreManager = new SettingsSemaphoreManager();
 
-		public static async Task<dynamic> GetSettings(string settingsPath) {
-			string file = await GetSettingsFileContents(settingsPath);
+                public static void UseFileStorage() {
+                        ProviderType = SettingsProviderType.File;
+                        Storage = new FileSettingsStorage();
+                }
+
+                public static void UsePostgresStorage(string connectionString, string tableName) {
+                        ProviderType = SettingsProviderType.Postgres;
+                        Storage = new PostgresSettingsStorage(connectionString, tableName);
+                }
+
+                public static async Task WriteSettings(string settingsPath, string content) {
+                        var semaphore = _settingsSemaphoreManager.GetSemaphore(settingsPath);
+                        using (await semaphore.WriteLockAsync()) {
+                                await Storage.WriteAsync(settingsPath, content);
+                        }
+                }
+
+                public static async Task<dynamic> GetSettings(string settingsPath) {
+                        string file = await GetSettingsFileContents(settingsPath);
 			dynamic settings = JsonConvert.DeserializeObject<ExpandoObject>(file, new ExpandoObjectConverter());
 			settings = ConfigObject.FromExpando(JsonNetAdapter.Transform(settings));
 			return settings;
-		}
+                }
 
-		public static async Task<string> GetSettingsFileContents(string settingsPath) {
-			if (File.Exists(settingsPath) == false) {
-				throw new Exception($"{settingsPath} does not exist.");
-			}
-			var semaphore = _settingsSemaphoreManager.GetSemaphore(settingsPath);
-			using (await semaphore.ReadLockAsync()) {
-				string file = await File.ReadAllTextAsync(settingsPath);
-				return file;
-			}
-		}
+                public static async Task<string> GetSettingsFileContents(string settingsPath) {
+                        var semaphore = _settingsSemaphoreManager.GetSemaphore(settingsPath);
+                        using (await semaphore.ReadLockAsync()) {
+                                string file = await Storage.ReadAsync(settingsPath);
+                                return file;
+                        }
+                }
 
 		public static bool IsSettingSet(dynamic setting, string property) {
 			try {

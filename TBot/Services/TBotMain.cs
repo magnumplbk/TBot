@@ -90,8 +90,16 @@ namespace Tbot.Services {
 				return _fleetScheduler;
 			}
 		}
-		public long SleepDuration { get; set; }
-		public DateTime NextWakeUpTime { get; set; }
+                public long SleepDuration { get; set; }
+                public DateTime NextWakeUpTime { get; set; }
+
+                private string GetSettingsLocation(string location) {
+                        if (SettingsService.ProviderType == SettingsProviderType.File) {
+                                return Path.GetFullPath(location);
+                        }
+
+                        return location;
+                }
 
 		public TBotMain(
 			IOgameService ogameService,
@@ -296,8 +304,9 @@ namespace Tbot.Services {
 			// SleepMode will know if features must be enabled or not
 			InitializeSleepMode();
 
-			// Up and running. Lets initialize notification for settings file
-			settingsWatcher = new SettingsFileWatcher(OnSettingsChanged, InstanceSettingsPath);
+                        // Up and running. Lets initialize notification for settings file
+                        if (SettingsService.ProviderType == SettingsProviderType.File)
+                                settingsWatcher = new SettingsFileWatcher(OnSettingsChanged, InstanceSettingsPath);
 		}
 
 		public async ValueTask DisposeAsync() {
@@ -419,11 +428,11 @@ namespace Tbot.Services {
 			}
 		}
 
-		public async Task<bool> EditSettings(Celestial celestial = null, Feature feature = Feature.Null, string recall = "", int cargo = 0) {
-			await Task.Delay(500, cts.Token);
-			var file = await SettingsService.GetSettingsFileContents(Path.GetFullPath(InstanceSettingsPath));
-			var jsonObj = new JObject();
-			jsonObj = Newtonsoft.Json.JsonConvert.DeserializeObject<dynamic>(file);
+                public async Task<bool> EditSettings(Celestial celestial = null, Feature feature = Feature.Null, string recall = "", int cargo = 0) {
+                        await Task.Delay(500, cts.Token);
+                        var file = await SettingsService.GetSettingsFileContents(GetSettingsLocation(InstanceSettingsPath));
+                        var jsonObj = new JObject();
+                        jsonObj = Newtonsoft.Json.JsonConvert.DeserializeObject<dynamic>(file);
 
 			if (recall != "") {
 				jsonObj["SleepMode"]["AutoFleetSave"]["Recall"] = Convert.ToBoolean(recall);
@@ -488,8 +497,8 @@ namespace Tbot.Services {
 				}
 			}
 
-			string output = Newtonsoft.Json.JsonConvert.SerializeObject(jsonObj, Newtonsoft.Json.Formatting.Indented);
-			await SettingsService.WriteSettings(Path.GetFullPath(InstanceSettingsPath), output);
+                        string output = Newtonsoft.Json.JsonConvert.SerializeObject(jsonObj, Newtonsoft.Json.Formatting.Indented);
+                        await SettingsService.WriteSettings(GetSettingsLocation(InstanceSettingsPath), output);
 
 			return true;
 		}

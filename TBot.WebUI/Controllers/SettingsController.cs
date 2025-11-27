@@ -9,18 +9,30 @@ using Newtonsoft.Json.Linq;
 using System.Text;
 
 namespace TBot.WebUI.Controllers {
-	public class SettingsController : Controller {
-		private string GetCurrentDirectory() {
-			return AppDomain.CurrentDomain.BaseDirectory;
-		}
+        public class SettingsController : Controller {
+                private string GetCurrentDirectory() {
+                        return AppDomain.CurrentDomain.BaseDirectory;
+                }
+
+                private string ResolveLocation(string name) {
+                        if (SettingsService.ProviderType == SettingsProviderType.File) {
+                                var basePath = Path.GetDirectoryName(SettingsService.GlobalSettingsPath) ?? GetCurrentDirectory();
+                                if (Path.IsPathRooted(name))
+                                        return name;
+
+                                return Path.Combine(basePath, name);
+                        }
+
+                        return name;
+                }
 		public static bool DoesPropertyExist(dynamic settings, string name) {
 			if (settings is ExpandoObject)
 				return ((IDictionary<string, object>) settings).ContainsKey(name);
 
 			return settings.GetType().GetProperty(name) != null;
 		}
-		private async Task<List<string>> GetFileNames() {
-			var fileNames = new List<string>() { new FileInfo(SettingsService.GlobalSettingsPath).Name };
+                private async Task<List<string>> GetFileNames() {
+                        var fileNames = new List<string>() { SettingsService.ProviderType == SettingsProviderType.File ? new FileInfo(SettingsService.GlobalSettingsPath).Name : SettingsService.GlobalSettingsPath };
 			var settingsFile = await SettingsService.GetSettings(SettingsService.GlobalSettingsPath);
 
 			if (!SettingsService.IsSettingSet(settingsFile, "Instances")) {
@@ -44,7 +56,7 @@ namespace TBot.WebUI.Controllers {
 		[HttpGet]
 		public async Task<IActionResult> GetFileContent(string fileName) {
 
-			string fileContents = await SettingsService.GetSettingsFileContents(Path.Combine(GetCurrentDirectory(), fileName));
+                        string fileContents = await SettingsService.GetSettingsFileContents(ResolveLocation(fileName));
 			return Json(new { data = fileContents });
 		}
 
@@ -53,7 +65,7 @@ namespace TBot.WebUI.Controllers {
 			try {
 				//Validate Json, if incorrect, exception is thrown and message will be sent to the user.
 				string jsonFormatted = JValue.Parse(content).ToString(Formatting.Indented);
-				await SettingsService.WriteSettings(Path.Combine(GetCurrentDirectory(), fileName), jsonFormatted);
+                                await SettingsService.WriteSettings(ResolveLocation(fileName), jsonFormatted);
 				return Json(new { success = true });
 			} catch (Exception ex) {
 				return Json(new { success = false, error = ex.Message });
